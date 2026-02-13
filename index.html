@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catch the Hearts 💖</title>
+<style>
+  body {
+    margin: 0;
+    background: pink;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    text-align: center;
+  }
+  h1 {
+    color: #ff0066;
+    text-shadow: 2px 2px white;
+  }
+  canvas {
+    background: transparent;
+    display: block;
+    margin: auto;
+    border: 3px solid #ff4d88;
+    position: relative;
+  }
+  /* Background video styling */
+  #bgVideo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -1;
+    opacity: 0.6;
+  }
+  .game-container {
+    position: relative;
+    width: 400px;
+    margin: auto;
+  }
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400px;
+    height: 500px;
+    background: rgba(255, 230, 240, 0.95);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    display: none;
+  }
+  .overlay.active {
+    display: flex;
+  }
+  .overlay h2 {
+    color: #ff0066;
+    font-size: 28px;
+    margin-bottom: 20px;
+  }
+  .overlay p {
+    color: #333;
+    font-size: 16px;
+    margin: 10px 0;
+    padding: 0 20px;
+  }
+  .btn {
+    background: #ff4d88;
+    color: white;
+    border: none;
+    padding: 15px 30px;
+    font-size: 18px;
+    border-radius: 25px;
+    cursor: pointer;
+    margin-top: 20px;
+    transition: transform 0.2s;
+  }
+  .btn:hover {
+    transform: scale(1.1);
+    background: #ff0066;
+  }
+  #timer {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    color: #ff0066;
+    font-size: 20px;
+    font-weight: bold;
+  }
+  /* Mobile / on-screen controls */
+  .control-btn {
+    position: absolute;
+    bottom: 12px;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(255,77,136,0.9);
+    color: white;
+    font-size: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    touch-action: none;
+  }
+  #leftBtn { left: 22px; }
+  #rightBtn { right: 22px; }
+</style>
+</head>
+<body>
+<!-- Background Video -->
+<video id="bgVideo" autoplay loop muted playsinline>
+  <source src="hearts.mp4" type="video/mp4">
+</video>
+
+<!-- Background Music -->
+<audio id="bgMusic" loop>
+  <source src="cupid.mp3" type="audio/mpeg">
+</audio>
+
+<h1>💘 Catch the Hearts! 💘</h1>
+<div class="game-container">
+  <canvas id="gameCanvas" width="400" height="500"></canvas>
+  <div id="timer">Time: 30</div>
+  <button id="leftBtn" class="control-btn">◀</button>
+  <button id="rightBtn" class="control-btn">▶</button>
+  
+  <!-- Introduction Screen -->
+  <div id="intro" class="overlay active">
+    <h2>💖 Welcome! 💖</h2>
+    <p>Catch the Hearts is a fun game where you catch falling hearts with your basket!</p>
+    <p>Are you ready to play?</p>
+    <button class="btn" onclick="showGuide()">Start</button>
+  </div>
+  
+  <!-- Guide Screen -->
+  <div id="guide" class="overlay">
+    <h2>📖 How to Play 📖</h2>
+    <p>🡆 Use <strong>LEFT</strong> and <strong>RIGHT</strong> arrow keys to move the basket</p>
+    <p>💖 Catch as many hearts as you can!</p>
+    <p>⏱️ You have <strong>30 Seconds</strong> to catch hearts</p>
+    <p>🏆 Try to get the highest score!</p>
+    <button class="btn" onclick="startGame()">Play Game</button>
+  </div>
+  
+  <!-- Result Screen -->
+  <div id="result" class="overlay">
+    <h2>🎉 Game Over! 🎉</h2>
+    <p>Your Final Score:</p>
+    <h1 id="finalScore" style="font-size: 48px; color: #ff0066; margin: 10px 0;">0</h1>
+    <p id="scoreMessage">Great job!</p>
+    <button class="btn" onclick="resetGame()">Play Again</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const timerDisplay = document.getElementById("timer");
+
+let basket = { x: 160, y: 450, width: 80, height: 20 };
+let hearts = [];
+let basketHearts = [];
+let score = 0;
+let timeLeft = 30;
+let gameRunning = false;
+let gameLoopId;
+let spawnInterval;
+let timerInterval;
+// Mobile / pointer control state
+let moveLeft = false;
+let moveRight = false;
+let pointerActive = false;
+let activePointerId = null;
+
+// Game States
+function showScreen(screenId) {
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active'));
+  document.getElementById(screenId).classList.add('active');
+}
+
+function showGuide() {
+  showScreen('guide');
+  // Play background music/video on user gesture (intro Start button)
+  const bgMusic = document.getElementById('bgMusic');
+  if (bgMusic) {
+    bgMusic.volume = 0.4;
+    bgMusic.play().catch(() => {});
+  }
+  const bgVideo = document.getElementById('bgVideo');
+  if (bgVideo) {
+    bgVideo.play().catch(() => {});
+  }
+}
+
+function startGame() {
+  // Reset game variables
+  score = 0;
+  timeLeft = 30;
+  hearts = [];
+  basketHearts = [];
+  basket.x = 160;
+  gameRunning = true;
+  
+  // Play background music
+  const bgMusic = document.getElementById('bgMusic');
+  bgMusic.volume = 0.4;
+  bgMusic.play().catch(e => console.log('Music autoplay blocked:', e));
+  
+  // Hide all overlays
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active'));
+  
+  // Update timer display
+  timerDisplay.textContent = "Time: " + timeLeft;
+  
+  // Start spawning hearts
+  spawnInterval = setInterval(spawnHeart, 1000);
+  
+  // Start timer countdown
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    timerDisplay.textContent = "Time: " + timeLeft;
+    if (timeLeft <= 0) {
+      endGame();
+    }
+  }, 1000);
+  
+  // Start game loop
+  gameLoop();
+}
+
+function endGame() {
+  gameRunning = false;
+  clearInterval(spawnInterval);
+  clearInterval(timerInterval);
+  cancelAnimationFrame(gameLoopId);
+  
+  // Show result screen
+  document.getElementById('finalScore').textContent = score;
+  
+  // Set score message based on performance
+  let message = "Nice try!";
+  if (score >= 50) message = "Amazing! You're a heart catcher! 💖";
+  else if (score >= 30) message = "Great job! 🎉";
+  else if (score >= 15) message = "Good work! 👍";
+  else if (score >= 5) message = "Nice try! 💪";
+  
+  document.getElementById('scoreMessage').textContent = message;
+  showScreen('result');
+}
+
+function resetGame() {
+  showScreen('intro');
+}
+
+function drawBasket() {
+  // Draw basket as a trapezoid shape (wider at top, narrower at bottom)
+  ctx.fillStyle = "#8B4513"; // Brown color for basket
+  ctx.beginPath();
+  ctx.moveTo(basket.x - 10, basket.y); // Top left (wider)
+  ctx.lineTo(basket.x + basket.width + 10, basket.y); // Top right (wider)
+  ctx.lineTo(basket.x + basket.width, basket.y + basket.height); // Bottom right
+  ctx.lineTo(basket.x, basket.y + basket.height); // Bottom left
+  ctx.closePath();
+  ctx.fill();
+  
+  // Add basket weave details (horizontal lines)
+  ctx.strokeStyle = "#654321";
+  ctx.lineWidth = 2;
+  for (let i = 1; i < 4; i++) {
+    let y = basket.y + (basket.height / 4) * i;
+    let startX = basket.x + ((basket.width + 20) * (1 - i / 4)) / 2;
+    let endX = basket.x + basket.width + ((basket.width + 20) * (i / 4)) / 2;
+    ctx.beginPath();
+    ctx.moveTo(startX, y);
+    ctx.lineTo(endX, y);
+    ctx.stroke();
+  }
+  
+  // Add basket rim
+  ctx.fillStyle = "#A0522D";
+  ctx.fillRect(basket.x - 12, basket.y - 3, basket.width + 24, 6);
+}
+
+function drawHearts() {
+  ctx.fillStyle = "red";
+  hearts.forEach(h => {
+    ctx.beginPath();
+    ctx.moveTo(h.x, h.y);
+    ctx.arc(h.x - 5, h.y, 5, Math.PI, 0);
+    ctx.arc(h.x + 5, h.y, 5, Math.PI, 0);
+    ctx.lineTo(h.x, h.y + 10);
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+function drawBasketHearts() {
+  if (basketHearts.length === 0) return;
+  ctx.fillStyle = "red";
+  const perRow = 6;
+  const spacing = (basket.width - 16) / perRow;
+  basketHearts.forEach((h, idx) => {
+    const col = idx % perRow;
+    const row = Math.floor(idx / perRow);
+    const x = basket.x + 10 + col * spacing + spacing / 2;
+    const y = basket.y - 8 - row * 14; // stacked on top of the basket
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x - 5, y, 5, Math.PI, 0);
+    ctx.arc(x + 5, y, 5, Math.PI, 0);
+    ctx.lineTo(x, y + 10);
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+function updateHearts() {
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.y += 2;
+    if (h.y > canvas.height) {
+      hearts.splice(i, 1);
+      continue;
+    }
+    if (
+      h.y + 10 >= basket.y &&
+      h.x >= basket.x &&
+      h.x <= basket.x + basket.width
+    ) {
+      score++;
+      // add to basketHearts (visual collection) then remove from falling hearts
+      basketHearts.push({});
+      hearts.splice(i, 1);
+    }
+  }
+}
+
+function spawnHeart() {
+  if (gameRunning) {
+    hearts.push({ x: Math.random() * 380 + 10, y: 0 });
+  }
+}
+
+function drawScore() {
+  ctx.fillStyle = "#ff0066";
+  ctx.font = "20px Arial";
+  ctx.fillText("Score: " + score, 10, 25);
+}
+
+function gameLoop() {
+  if (!gameRunning) return;
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBasket();
+  drawBasketHearts();
+  drawHearts();
+  drawScore();
+  updateHearts();
+  gameLoopId = requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener("keydown", e => {
+  if (!gameRunning) return;
+  if (e.key === "ArrowLeft" && basket.x > 0) basket.x -= 20;
+  if (e.key === "ArrowRight" && basket.x < canvas.width - basket.width) basket.x += 20;
+});
+
+// Pointer / touch controls for mobile
+const leftBtn = document.getElementById('leftBtn');
+const rightBtn = document.getElementById('rightBtn');
+
+function clampBasketX(x) {
+  return Math.max(0, Math.min(canvas.width - basket.width, x));
+}
+
+leftBtn.addEventListener('pointerdown', e => { e.preventDefault(); moveLeft = true; });
+leftBtn.addEventListener('pointerup', e => { moveLeft = false; });
+leftBtn.addEventListener('pointercancel', e => { moveLeft = false; });
+leftBtn.addEventListener('pointerleave', e => { moveLeft = false; });
+
+rightBtn.addEventListener('pointerdown', e => { e.preventDefault(); moveRight = true; });
+rightBtn.addEventListener('pointerup', e => { moveRight = false; });
+rightBtn.addEventListener('pointercancel', e => { moveRight = false; });
+rightBtn.addEventListener('pointerleave', e => { moveRight = false; });
+
+// Allow touch drag on canvas to move the basket directly
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    pointerActive = true;
+    activePointerId = e.pointerId;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left - basket.width / 2;
+    basket.x = clampBasketX(x);
+  }
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!pointerActive || e.pointerId !== activePointerId) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left - basket.width / 2;
+  basket.x = clampBasketX(x);
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (e.pointerId === activePointerId) {
+    pointerActive = false;
+    activePointerId = null;
+  }
+});
+
+canvas.addEventListener('pointercancel', e => {
+  if (e.pointerId === activePointerId) {
+    pointerActive = false;
+    activePointerId = null;
+  }
+});
+
+// Integrate button movement into game loop: small incremental movement while pressed
+const ORIGINAL_GAME_LOOP = gameLoop;
+function gameLoop() {
+  if (!gameRunning) return;
+  if (moveLeft) basket.x = clampBasketX(basket.x - 6);
+  if (moveRight) basket.x = clampBasketX(basket.x + 6);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBasket();
+  drawBasketHearts();
+  drawHearts();
+  drawScore();
+  updateHearts();
+  gameLoopId = requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
